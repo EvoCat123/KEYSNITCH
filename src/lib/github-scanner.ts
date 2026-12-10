@@ -47,14 +47,9 @@ export function parseGitHubRepoInput(input: string): {
 }
 
 function githubHeaders(): HeadersInit {
-  const headers: Record<string, string> = {
+  return {
     Accept: "application/vnd.github+json",
-    "User-Agent": "KEYSNITCH/1.0",
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
-  return headers;
 }
 
 function isSensitiveCommittedFile(path: string): boolean {
@@ -249,13 +244,11 @@ export async function scanGitHubRepo(repoInput: string): Promise<ScanReport> {
             .split("/")
             .map(encodeURIComponent)
             .join("/")}`;
-          const res = await fetch(rawUrl, {
-            headers: { "User-Agent": "KEYSNITCH/1.0" },
-          });
+          const res = await fetch(rawUrl);
           if (!res.ok) return;
           const text = await res.text();
           filesScanned += 1;
-          bytesScanned += Buffer.byteLength(text, "utf8");
+          bytesScanned += new TextEncoder().encode(text).length;
           checksRun += 25;
 
           const secretHits = scanContentForSecrets(text, item.path, seenKeys);

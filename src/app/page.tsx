@@ -18,9 +18,13 @@ import {
 import { ReportView } from "@/components/ReportView";
 import { ScanTheater } from "@/components/ScanTheater";
 import { VsBattleView } from "@/components/VsBattleView";
+import { scanLiveUrlClient } from "@/lib/browser-url-scanner";
+import { createVulnerableDemoReport } from "@/lib/demo-report";
 import { scanBrowserFileList } from "@/lib/folder-scanner";
+import { scanGitHubRepo } from "@/lib/github-scanner";
 import { soundEngine } from "@/lib/sound";
 import { ScanReport, VsBattleReport } from "@/lib/types";
+import { runVsBattleClient } from "@/lib/vs-scanner";
 
 type AppViewMode = "single" | "vs";
 type SingleInputTab = "url" | "github" | "folder";
@@ -79,11 +83,8 @@ export default function HomePage() {
     soundEngine.sonarPing();
 
     try {
-      const [res] = await Promise.all([
-        fetch("/api/scan/demo"),
-        new Promise((r) => setTimeout(r, 1750)),
-      ]);
-      const data = (await res.json()) as ScanReport;
+      await new Promise((r) => setTimeout(r, 1650));
+      const data = createVulnerableDemoReport();
       setReport(data);
       soundEngine.scanComplete(data.stats.criticalCount > 0);
     } catch {
@@ -112,27 +113,14 @@ export default function HomePage() {
     setIsScanning(true);
     soundEngine.sonarPing();
 
-    const minDelay = new Promise((r) => setTimeout(r, 1300));
+    const minDelay = new Promise((r) => setTimeout(r, 1250));
     try {
-      const endpoint =
-        activeTab === "github" ? "/api/scan/github" : "/api/scan/url";
-      const payload = activeTab === "github" ? { repo: raw } : { url: raw };
+      const scanPromise =
+        activeTab === "github"
+          ? scanGitHubRepo(raw)
+          : scanLiveUrlClient(raw);
 
-      const [res] = await Promise.all([
-        fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }),
-        minDelay,
-      ]);
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Scan failed.");
-      }
-
-      const scanReport = data as ScanReport;
+      const [scanReport] = await Promise.all([scanPromise, minDelay]);
       setReport(scanReport);
       soundEngine.scanComplete(scanReport.stats.criticalCount > 0);
     } catch (err) {
@@ -158,23 +146,12 @@ export default function HomePage() {
     setIsScanning(true);
     soundEngine.sonarPing();
 
-    const minDelay = new Promise((r) => setTimeout(r, 1500));
+    const minDelay = new Promise((r) => setTimeout(r, 1450));
     try {
-      const [res] = await Promise.all([
-        fetch("/api/scan/vs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targetA: a, targetB: b }),
-        }),
+      const [vsData] = await Promise.all([
+        runVsBattleClient(a, b),
         minDelay,
       ]);
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "VS scan failed.");
-      }
-
-      const vsData = data as VsBattleReport;
       setBattle(vsData);
       soundEngine.scanComplete(
         vsData.reportA.stats.criticalCount > 0 ||
